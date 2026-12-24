@@ -1,0 +1,27 @@
+name: prices
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: prices
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node robot.mjs out
+      # Готовые файлы живут в отдельной ветке ready, всегда одним коммитом: история не растёт
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q -b ready
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com add .
+          git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -q -m "prices"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" ready
+      - run: for f in prices.json number.json update.json; do curl -s -m 20 "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@ready/$f" > /dev/null || true; done
